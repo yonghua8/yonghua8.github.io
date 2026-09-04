@@ -1,1 +1,226 @@
-hello world!
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>电子墨水屏蓝牙操作</title>
+    <link rel="stylesheet" href="css/main.css?v=20260723">
+    <style>
+        #screenSelector {
+            display: flex; align-items: center; gap: 10px;
+            margin-bottom: 12px; padding: 8px 12px;
+            background: #e7f1ff; border-radius: 6px;
+            border: 1px solid #b6d4fe;
+        }
+        body.debug-mode #screenSelector {
+            background: #1a2a3a; border-color: #334;
+            color: #e0e0e0;
+        }
+        #screenSelector label {
+            font-weight: bold; white-space: nowrap;
+        }
+        #screenSelector select {
+            font-size: 1rem; min-width: 200px;
+        }
+        #screenInfo {
+            font-size: 0.85rem; color: #555;
+        }
+        body.debug-mode #screenInfo {
+            color: #aaa;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="main">
+        <h3 id="pageTitle">电子墨水屏蓝牙操作</h3>
+
+        <!-- 屏幕型号选择 -->
+        <div id="screenSelector">
+            <label for="screenSelect">屏幕型号:</label>
+            <select id="screenSelect" onchange="onScreenChange()">
+                <option value="">请选择屏幕类型</option>
+                <option value="2.13">2.13寸 (SSD1680)</option>
+                <option value="2.9">2.9寸 (SSD1619)</option>
+                <option value="4.2">4.2寸 (SSD1619)</option>
+            </select>
+            <span id="screenInfo"></span>
+        </div>
+
+        <div id="operation" hidden>
+            <!-- 改价、设置界面预留 -->
+        </div>
+
+        <fieldset>
+            <legend>价签连接</legend>
+            <div class="flex-container">
+                <div class="flex-group">
+                    <button id="connectbutton" type="button" class="primary" onclick="preConnect()">连接</button>
+                    <button id="calendarmodebutton" type="button" class="primary" style="display: none;" onclick="syncTime(1)">日历模式</button>
+                    <button id="clockmodebutton" type="button" class="primary" style="display: none;" onclick="syncTime(2)">时钟模式</button>
+                    <button id="clearscreenbutton" type="button" class="secondary" onclick="clearScreen()">清除屏幕</button>
+                </div>
+                <input type="hidden" id="epddriver" value="02">
+                <div class="flex-group debug" style="display: none;">
+                    <label for="epdpins">引脚</label>
+                    <input id="epdpins" type="text" value="">
+                    <button id="setDriverbutton" type="button" class="primary" onclick="setDriver()">确认</button>
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset >
+            <legend style="display: none;">蓝牙传图</legend>
+            <div class="flex-container" style="display: none;">
+                <input type="file" id="image_file" onchange="update_image()" accept=".png,.jpg,.bmp,.webp,.jpeg">
+            </div>
+            <div class="flex-container" style="display: none;">
+                <div class="flex-group" style="display: none;">
+                    <label for="dithering">取模算法</label>
+                    <select id="dithering" title="取模算法" onchange="update_image()">
+                        <optgroup data-driver="01|04" label="黑白">
+                            <option value="none">二值化</option>
+                            <option value="bayer">bayer</option>
+                            <option value="floydsteinberg">floydsteinberg</option>
+                            <option value="Atkinson" selected>Atkinson</option>
+                        </optgroup>
+                        <optgroup id="dithering-bwr" data-driver="02|03|05" label="三色">
+                            <option value="bwr_floydsteinberg">黑白红floydsteinberg</option>
+                            <option value="bwr_Atkinson" selected>黑白红Atkinson</option>
+                        </optgroup>
+                    </select>
+                </div>
+                <div class="flex-group">
+                    <label for="threshold">阈值</label>
+                    <input type="number" max="255" min="0" value="125" id="threshold" onchange="update_image()">
+                </div>
+                <div class="flex-group debug">
+                    <label for="mtusize">MTU</label>
+                    <input type="number" id="mtusize" value="20" min="0" max="255">
+                    <label for="interleavedcount">确认间隔</label>
+                    <input type="number" id="interleavedcount" value="50" min="0" max="500">
+                </div>
+            </div>
+            <div class="status-bar"><b>状态:</b><span id="status"></span></div>
+            <div class="flex-container">
+                <div class="flex-group">
+                    <div class="flex-container canvas-tools">
+                        <div style="padding-left: 0px;">
+                            <div>
+                                <label for="productTemplateId">价签模版:</label>
+                                <select id="productTemplateId" style="width:100px;">
+                                    <option value="模版1">模版1</option>
+                                    <option value="模版2">模版2</option>
+                                </select>
+                            </div>
+
+                            <label for="productName">商品名称:</label>
+                            <input type="text" id="productName" min="0" max="20" placeholder="商品名称">
+
+                            <div>
+                                <label for="productPrice">商品金额:</label>
+                                <input type="number" id="productPrice" style="width: 200px;" oninput="checkPrice(this)" placeholder="输入金额" min="0" max="9999.99">
+                            </div>
+                            <div>
+                                <label for="productPriceUnit">商品单位:</label>
+                                <input id="productPriceUnit" style="width: 50px;" placeholder="单位">
+                                <select id="productPriceUnitS" style="width:100px;" onchange="productPriceUnitSelect()">
+                                    <option value=""></option>
+                                    <option value="kg">kg</option>
+                                    <option value="斤">斤</option>
+                                    <option value="克">克</option>
+                                    <option value="个">个</option>
+                                    <option value="袋">袋</option>
+                                    <option value="瓶">瓶</option>
+                                    <option value="罐">罐</option>
+                                    <option value="盒">盒</option>
+                                    <option value="包">包</option>
+                                    <option value="箱">箱</option>
+                                    <option value="桶">桶</option>
+                                    <option value="块">块</option>
+                                    <option value="份">份</option>
+                                    <option value="碗">碗</option>
+                                    <option value="盘">盘</option>
+                                    <option value="串">串</option>
+                                    <option value="条">条</option>
+                                    <option value="件">件</option>
+                                    <option value="双">双</option>
+                                    <option value="套">套</option>
+                                    <option value="本">本</option>
+                                    <option value="张">张</option>
+                                    <option value="只">只</option>
+                                    <option value="束">束</option>
+                                    <option value="颗">颗</option>
+                                    <option value="打">打</option>
+                                    <option value="笼">笼</option>
+                                    <option value="扎">扎</option>
+                                    <option value="对">对</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- 字体控件 (仅2.13寸可见) -->
+                        <div id="fontControls" style="padding-left: 30px; display: none;">
+                            <div class="flex-group text-tools" style="font-size:12px;">
+                                <label for="font-family">字体:</label>
+                                <select id="font-family" style="width:100px;">
+                                    <option value="Arial">Arial</option>
+                                    <option value="sans-serif">Sans-serif</option>
+                                    <option value="monospace">Monospace</option>
+                                    <option value="SimSun">宋体</option>
+                                    <option value="SimHei">黑体</option>
+                                    <option value="Microsoft Yahei">微软雅黑</option>
+                                    <option value="Microsoft JhengHei">微软正黑体</option>
+                                    <option value="KaiTi">楷体</option>
+                                    <option value="NSimSun">新宋体</option>
+                                    <option value="FangSong">仿宋</option>
+                                    <option value="YouYuan">幼圆</option>
+                                    <option value="LiSu">隶书</option>
+                                    <option value="STHeiti">华文黑体</option>
+                                    <option value="STXihei">华文细黑</option>
+                                    <option value="STKaiti">华文楷体</option>
+                                </select>
+                                <label for="font-size">大小:</label>
+                                <input type="number" id="font-size" value="70" min="1" max="120" style="width:60px;">
+
+                                <select id="font-weight">
+                                    <option value="bold">粗体</option>
+                                    <option value="">细体</option>
+                                </select>
+
+                                <label for="font-tag">符号:</label>
+                                <select id="font-tag">
+                                    <option value="">空</option>
+                                    <option value="元" selected>元</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </fieldset>
+
+        <canvas id="canvas" width="296" height="128"></canvas>
+
+        <div class="flex-container">
+            <button id="clearcanvasbutton" type="button" class="secondary" onclick="clear_canvas()" style="display: none;">清除画布</button>
+            <button id="sendimgbutton" type="button" class="primary" onclick="sendimg()" style="display: none;">发送图片</button>
+            <button type="button" class="primary" onclick="drawTag()">保存</button>
+            <span style="display: none; align-items: center; gap: 4px; text-align: right;">
+                <input type="text" id="pwdInput" placeholder="6位密码" maxlength="6" style="width: 90px;" >
+                <button id="verifyPasswordButton" type="button" class="secondary" onclick="verifyPassword()">验证密码</button>
+            </span>
+        </div>
+
+        <div id="log"></div>
+
+        <div class="footer">
+        </div>
+    </div>
+
+    <img id="demo-img" style="display: none;" src="data:image/bmp;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==">
+
+    <script src="js/dithering.js?v=20260723"></script>
+    <script src="js/main.js?v=202607250100"></script>
+</body>
+</html>
